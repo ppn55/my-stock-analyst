@@ -205,7 +205,7 @@ def get_stock_info(keyword: str):
             "請回傳：「代號:XXXX,名稱:公司簡稱」格式，不可加其他内容。"
         )
         response = client.chat.completions.create(
-            model="gemini-3-flash-preview",
+            model="gpt-5.5",
             messages=[
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": f"查詢：{keyword}\n\n搜尋結果：\n{search_context}"}
