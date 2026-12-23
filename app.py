@@ -25,20 +25,31 @@ if not os.path.exists("static"):
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 SERPER_API_KEY = os.getenv("SERPER_API_KEY", "").strip()
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 ZEABUR_AI_API_KEY = os.getenv("ZEABUR_AI_API_KEY", "").strip()
-OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
 
 client = None
-if OPENAI_API_KEY:
+if OPENROUTER_API_KEY:
+    # 透過 OpenRouter 呼叫模型（預設 google/gemini-2.5-flash，可用 OPENROUTER_MODEL 自訂）
+    OPENAI_MODEL = os.getenv("OPENROUTER_MODEL", os.getenv("OPENAI_MODEL", "google/gemini-2.5-flash")).strip() or "google/gemini-2.5-flash"
+    client = OpenAI(
+        api_key=OPENROUTER_API_KEY,
+        base_url="https://openrouter.ai/api/v1"
+    )
+elif OPENAI_API_KEY:
     # 直接呼叫官方 OpenAI API
+    OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
     client = OpenAI(api_key=OPENAI_API_KEY)
 elif ZEABUR_AI_API_KEY:
     # 備用：透過 Zeabur AI Gateway 呼叫模型
+    OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
     client = OpenAI(
         api_key=ZEABUR_AI_API_KEY,
         base_url="https://hnd1.aihub.zeabur.ai/"
     )
+else:
+    OPENAI_MODEL = "gpt-4.1-mini"
 
 # 限制設定
 LIMIT_PER_DAY = 5
@@ -253,7 +264,7 @@ def analyze_stock(req: AnalyzeRequest, request: Request):
         raise HTTPException(status_code=429, detail=f"您今日的分析次數已達上限 ({LIMIT_PER_DAY} 次)，請明天再試。")
         
     if not client:
-        raise HTTPException(status_code=500, detail="AI API Key 未設定，請檢查 Coolify 中的 Environment Variables (需要設定 OPENAI_API_KEY；選填 SERPER_API_KEY 以啟用最新新聞搜尋)。")
+        raise HTTPException(status_code=500, detail="AI API Key 未設定，請檢查 Coolify 中的 Environment Variables (可設定 OPENROUTER_API_KEY 或 OPENAI_API_KEY；選填 SERPER_API_KEY)。")
         
     keyword = req.ticker
     now = datetime.now(TZ_TAIPEI)  # 台灣時間
