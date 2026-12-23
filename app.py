@@ -24,12 +24,17 @@ if not os.path.exists("static"):
     os.makedirs("static")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-SERPER_API_KEY = os.getenv("SERPER_API_KEY")
-ZEABUR_AI_API_KEY = os.getenv("ZEABUR_AI_API_KEY")
+SERPER_API_KEY = os.getenv("SERPER_API_KEY", "").strip()
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+ZEABUR_AI_API_KEY = os.getenv("ZEABUR_AI_API_KEY", "").strip()
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
 
 client = None
-if ZEABUR_AI_API_KEY:
-    # 透過 Zeabur AI Gateway 呼叫 OpenAI 模型
+if OPENAI_API_KEY:
+    # 直接呼叫官方 OpenAI API
+    client = OpenAI(api_key=OPENAI_API_KEY)
+elif ZEABUR_AI_API_KEY:
+    # 備用：透過 Zeabur AI Gateway 呼叫模型
     client = OpenAI(
         api_key=ZEABUR_AI_API_KEY,
         base_url="https://hnd1.aihub.zeabur.ai/"
@@ -87,6 +92,8 @@ class AnalyzeRequest(BaseModel):
 
 def get_search_results(query: str):
     """透過 Serper.dev 取得 Google 搜尋結果摘要"""
+    if not SERPER_API_KEY:
+        return ""
     url = "https://google.serper.dev/search"
     payload = json.dumps({
         "q": query,
@@ -205,7 +212,7 @@ def get_stock_info(keyword: str):
             "請回傳：「代號:XXXX,名稱:公司簡稱」格式，不可加其他内容。"
         )
         response = client.chat.completions.create(
-            model="gpt-5.5",
+            model=OPENAI_MODEL,
             messages=[
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": f"查詢：{keyword}\n\n搜尋結果：\n{search_context}"}
@@ -245,8 +252,8 @@ def analyze_stock(req: AnalyzeRequest, request: Request):
     if used >= LIMIT_PER_DAY:
         raise HTTPException(status_code=429, detail=f"您今日的分析次數已達上限 ({LIMIT_PER_DAY} 次)，請明天再試。")
         
-    if not SERPER_API_KEY or not ZEABUR_AI_API_KEY:
-        raise HTTPException(status_code=500, detail="API Keys 未設定齊全，請檢查您 Zeabur 中的 Variables (需要 SERPER_API_KEY 與 ZEABUR_AI_API_KEY)。")
+    if not client:
+        raise HTTPException(status_code=500, detail="AI API Key 未設定，請檢查 Coolify 中的 Environment Variables (需要設定 OPENAI_API_KEY；選填 SERPER_API_KEY 以啟用最新新聞搜尋)。")
         
     keyword = req.ticker
     now = datetime.now(TZ_TAIPEI)  # 台灣時間
@@ -418,7 +425,7 @@ def analyze_stock(req: AnalyzeRequest, request: Request):
     try:
         # 使用 OpenAI GPT-4o-mini 模型
         response = client.chat.completions.create(
-            model="gpt-5.5",
+            model=OPENAI_MODEL,
             messages=[
                 {"role": "user", "content": final_prompt}
             ],
